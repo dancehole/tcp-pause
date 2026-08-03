@@ -1,0 +1,33 @@
+[Unit]
+Description=Heartbeat Hub Server (hb-hub)
+Documentation=https://github.com/your-name/tcp-pause
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/hb-hub/hub_server.py -c /etc/hb-hub/config.json
+Restart=always
+RestartSec=5s
+
+User=hbhub
+Group=hbhub
+WorkingDirectory=/opt/hb-hub
+
+MemoryMax=256M
+TasksMax=64
+LimitNOFILE=65535
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/hb-hub
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hb-hub
+
+[Install]
+WantedBy=multi-user.target

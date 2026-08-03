@@ -1,0 +1,42 @@
+[Unit]
+Description=Heartbeat Agent (hb-agent)
+Documentation=https://github.com/your-name/tcp-pause
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/hb-agent/hb_client.py -c /etc/hb-agent/agent.json
+Restart=always
+RestartSec=5s
+
+# --- 资源限制：保证"低内存占用" ---
+MemoryMax=64M
+MemoryHigh=48M
+TasksMax=16
+CPUQuota=15%
+Nice=10
+IOSchedulingClass=idle
+
+# --- 安全加固（如需 GPIO/reboot 等特权操作，注释掉相应行） ---
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/hb-agent
+# 需要操作 GPIO 时打开下面这行
+# ReadWritePaths=/var/lib/hb-agent /sys/class/gpio
+
+# --- 日志 ---
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hb-agent
+
+# 环境变量方式覆盖配置（可选）
+# Environment=HB_SERVER_HOST=hub.example.com
+# Environment=HB_DEVICE_ID=factory-gw-01
+
+[Install]
+WantedBy=multi-user.target

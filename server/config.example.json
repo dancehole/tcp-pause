@@ -1,0 +1,37 @@
+{
+  "tcp_host": "0.0.0.0",
+  "tcp_port": 9500,
+  "http_host": "0.0.0.0",
+  "http_port": 9600,
+  "db_path": "/var/lib/hb-hub/hub.db",
+  "web_dir": "",
+
+  "device_token": "请改成随机长字符串-设备接入用",
+  "admin_token": "请改成随机长字符串-管理接口用",
+  "read_token": "",
+
+  "cors_origins": ["*"],
+
+  "tcp_tls_cert": "",
+  "tcp_tls_key": "",
+  "http_tls_cert": "",
+  "http_tls_key": "",
+
+  "event_keep": 2000,
+  "command_keep_days": 14,
+  "log_level": "INFO",
+
+  "policy": {
+    "heartbeat_interval": 60,
+    "busy_interval": 5,
+    "busy_hold": 30,
+    "pong_timeout": 15,
+    "miss_limit": 3,
+    "offline_grace": 15,
+    "retransmit_interval": 20,
+    "max_retransmit": 3,
+    "cmd_ttl": 3600,
+    "reconnect_min": 3,
+    "reconnect_max": 120
+  }
+}

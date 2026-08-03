@@ -1,0 +1,31 @@
+# 运行时数据
+*.db
+*.db-wal
+*.db-shm
+.testrun/
+hub.db*
+state.json
+
+# 本地配置（含令牌，切勿提交）
+config.json
+agent.json
+agent.env
+!*.example.json
+!*.example.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# 工具内部数据（非项目交付物）
+.workbuddy/

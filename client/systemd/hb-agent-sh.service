@@ -1,0 +1,27 @@
+[Unit]
+Description=Heartbeat Agent (pure bash, low memory)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /opt/hb-agent/hb_client.sh /etc/hb-agent/agent.env
+Restart=always
+RestartSec=5s
+
+MemoryMax=24M
+TasksMax=12
+CPUQuota=10%
+Nice=10
+
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hb-agent-sh
+
+[Install]
+WantedBy=multi-user.target

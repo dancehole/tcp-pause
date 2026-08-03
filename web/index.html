@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设备心跳监控台</title>
+<style>
+:root{
+  --bg:#f5f7fa; --panel:#ffffff; --border:#e3e8ef; --text:#1f2937; --muted:#6b7280;
+  --accent:#2563eb; --accent-soft:#eff6ff; --ok:#16a34a; --ok-soft:#f0fdf4;
+  --warn:#d97706; --danger:#dc2626; --danger-soft:#fef2f2; --radius:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+a{color:var(--accent)}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+header h1{font-size:19px;margin:0;font-weight:650}
+.badge{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);border:1px solid #dbeafe}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.panel h2{font-size:14px;margin:0 0 12px;font-weight:650;color:#374151;display:flex;align-items:center;gap:8px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:12px;color:var(--muted)}
+input,select,textarea,button{font:inherit;border-radius:7px;border:1px solid var(--border);
+  padding:7px 10px;background:#fff;color:var(--text);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;resize:vertical}
+button{cursor:pointer;background:var(--accent);color:#fff;border-color:var(--accent);font-weight:500}
+button:hover{filter:brightness(1.06)}
+button.ghost{background:#fff;color:var(--text);border-color:var(--border);font-weight:400}
+button.ghost:hover{background:#f9fafb}
+button.danger{background:var(--danger);border-color:var(--danger)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:#fafbfc;border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.stat .n{font-size:22px;font-weight:650;line-height:1.2}
+.stat .l{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+th{font-size:12px;color:var(--muted);font-weight:600;background:#fafbfc}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#f8fafc}
+tbody tr.sel{background:var(--accent-soft)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(22,163,74,.15)}
+.dot.off{background:#9ca3af}
+.pill{display:inline-block;font-size:11.5px;padding:1.5px 7px;border-radius:999px;border:1px solid}
+.pill.on{color:var(--ok);background:var(--ok-soft);border-color:#bbf7d0}
+.pill.off{color:var(--danger);background:var(--danger-soft);border-color:#fecaca}
+.pill.gray{color:var(--muted);background:#f3f4f6;border-color:#e5e7eb}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.muted{color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;word-break:break-all}
+.log{background:#fafbfc;border:1px solid var(--border);border-radius:8px;padding:10px;
+  max-height:280px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.log div{padding:2px 0;border-bottom:1px dashed #eef1f5}
+.toast{position:fixed;right:16px;bottom:16px;background:#111827;color:#fff;padding:10px 14px;
+  border-radius:8px;font-size:13px;opacity:0;transform:translateY(8px);transition:.2s;z-index:99;max-width:70vw}
+.toast.show{opacity:1;transform:none}
+.toast.err{background:var(--danger)}
+.notice{background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:10px 12px;border-radius:8px;
+  font-size:13px;margin-bottom:14px;display:none}
+.policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.cmd-btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.cmd-btns button{background:#fff;color:var(--text);border-color:var(--border);font-size:12.5px;padding:5px 10px;font-weight:400}
+.cmd-btns button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--border)}
+.tabs button{background:none;border:none;color:var(--muted);padding:7px 12px;border-radius:0;
+  border-bottom:2px solid transparent;font-weight:500}
+.tabs button.act{color:var(--accent);border-bottom-color:var(--accent)}
+.hide{display:none!important}
+code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>设备心跳监控台</h1>
+    <span class="badge" id="connBadge">未连接</span>
+    <span class="muted" id="clock" style="margin-left:auto;font-size:12.5px"></span>
+  </header>
+
+  <div class="notice" id="mixedWarn">
+    当前页面通过 <b>HTTPS</b> 打开，而 API 地址是 <b>http://</b>，浏览器会拦截该请求。
+    请给服务器配置 HTTPS（推荐 Caddy 反代自动签证书），或用 http 方式访问本页面。
+  </div>
+
+  <!-- ===================== 连接设置 ===================== -->
+  <div class="panel">
+    <h2>服务器连接</h2>
+    <div class="row">
+      <div class="field" style="flex:1;min-width:260px">
+        <label>API 地址（公网服务器 HTTP 接口）</label>
+        <input id="apiBase" placeholder="http://1.2.3.4:9600">
+      </div>
+      <div class="field" style="flex:1;min-width:200px">
+        <label>访问令牌（admin_token，下发指令必填）</label>
+        <input id="token" type="password" placeholder="admin_token">
+      </div>
+      <div class="field">
+        <label>自动刷新</label>
+        <select id="refreshSec">
+          <option value="0">关闭</option>
+          <option value="3">3 秒</option>
+          <option value="5" selected>5 秒</option>
+          <option value="10">10 秒</option>
+          <option value="30">30 秒</option>
+        </select>
+      </div>
+      <button onclick="saveAndRefresh()">连接 / 刷新</button>
+      <button class="ghost" onclick="clearCreds()">清除</button>
+    </div>
+  </div>
+
+  <!-- ===================== 概览 ===================== -->
+  <div class="panel">
+    <h2>概览</h2>
+    <div class="stats" id="stats">
+      <div class="stat"><div class="n" id="sTotal">-</div><div class="l">设备总数</div></div>
+      <div class="stat"><div class="n" style="color:var(--ok)" id="sOnline">-</div><div class="l">在线</div></div>
+      <div class="stat"><div class="n" style="color:var(--danger)" id="sOffline">-</div><div class="l">离线</div></div>
+      <div class="stat"><div class="n" id="sPending">-</div><div class="l">待执行指令</div></div>
+      <div class="stat"><div class="n" id="sUptime">-</div><div class="l">服务端运行时长</div></div>
+    </div>
+  </div>
+
+  <!-- ===================== 设备列表 ===================== -->
+  <div class="panel">
+    <h2>设备列表 <span class="muted" style="font-weight:400">（点击一行查看详情并下发指令）</span></h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr>
+          <th style="width:34px"></th><th>设备 ID</th><th>状态</th><th>最后心跳</th>
+          <th>来源 IP</th><th>心跳数</th><th>心跳间隔</th><th>待执行</th>
+        </tr></thead>
+        <tbody id="devBody">
+          <tr><td colspan="8" class="muted" style="text-align:center;padding:24px">
+            填写上方 API 地址后点「连接 / 刷新」</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===================== 设备详情 ===================== -->
+  <div class="panel hide" id="detail">
+    <h2>设备详情 · <span class="mono" id="dTitle"></span></h2>
+    <div class="tabs">
+      <button class="act" data-tab="info" onclick="switchTab('info')">基本信息</button>
+      <button data-tab="cmd" onclick="switchTab('cmd')">下发指令</button>
+      <button data-tab="policy" onclick="switchTab('policy')">心跳参数</button>
+      <button data-tab="hist" onclick="switchTab('hist')">历史记录</button>
+    </div>
+
+    <!-- 基本信息 -->
+    <div id="tab-info">
+      <dl class="kv" id="dInfo"></dl>
+    </div>
+
+    <!-- 下发指令 -->
+    <div id="tab-cmd" class="hide">
+      <div class="cmd-btns">
+        <button onclick="fillCmd('test',{echo:'hello'})">test 测试指令</button>
+        <button onclick="fillCmd('ping',{})">ping</button>
+        <button onclick="fillCmd('sysinfo',{})">sysinfo 系统信息</button>
+        <button onclick="fillCmd('echo',{text:'hello device'})">echo</button>
+        <button onclick="fillCmd('set_gpio',{pin:17,value:1})">开灯 (GPIO 17=1)</button>
+        <button onclick="fillCmd('set_gpio',{pin:17,value:0})">关灯 (GPIO 17=0)</button>
+      </div>
+      <div class="row" style="align-items:flex-start">
+        <div class="field" style="min-width:180px">
+          <label>指令名</label>
+          <input id="cmdName" value="test">
+        </div>
+        <div class="field" style="flex:1;min-width:280px">
+          <label>参数（JSON 对象）</label>
+          <textarea id="cmdArgs" rows="3">{"echo":"hello"}</textarea>
+        </div>
+        <div class="field" style="width:120px">
+          <label>有效期(秒)</label>
+          <input id="cmdTtl" type="number" value="3600" min="10">
+        </div>
+        <button onclick="sendCmd()">下发</button>
+      </div>
+      <p class="muted" style="font-size:12.5px;margin:10px 0 0">
+        指令无实时性要求：设备离线时会先入队，设备上线后自动下发；超过有效期未执行则标记为 expired。
+      </p>
+      <div class="log" id="cmdResult" style="margin-top:12px"></div>
+    </div>
+
+    <!-- 心跳参数 -->
+    <div id="tab-policy" class="hide">
+      <p class="muted" style="margin-top:0;font-size:12.5px">
+        修改后立即通过长连接下发给设备，设备无需重启。留空表示沿用全局默认值。
+      </p>
+      <div class="policy-grid" id="polGrid"></div>
+      <div class="row" style="margin-top:14px">
+        <button onclick="savePolicy(false)">保存并下发（仅此设备）</button>
+        <button class="ghost" onclick="savePolicy(true)">恢复为全局默认</button>
+        <span class="muted" id="polHint" style="font-size:12.5px"></span>
+      </div>
+    </div>
+
+    <!-- 历史记录 -->
+    <div id="tab-hist" class="hide">
+      <div class="grid2">
+        <div>
+          <h2 style="font-size:13px">指令记录</h2>
+          <div class="log" id="hCmds"></div>
+        </div>
+        <div>
+          <h2 style="font-size:13px">上下线事件</h2>
+          <div class="log" id="hEvents"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 全局默认参数 ===================== -->
+  <div class="panel">
+    <h2>全局默认心跳参数</h2>
+    <p class="muted" style="margin-top:0;font-size:12.5px">
+      作用于所有未单独设置的设备。<b>离线判定时间 = 心跳间隔 × 允许丢失数 + 宽限</b>，
+      当前为 <b id="offlineAfter">-</b> 秒。
+    </p>
+    <div class="policy-grid" id="gPolGrid"></div>
+    <div class="row" style="margin-top:14px">
+      <button onclick="saveGlobalPolicy()">保存全局参数</button>
+      <span class="muted" style="font-size:12.5px">保存后会立即推送给所有在线设备</span>
+    </div>
+  </div>
+
+  <p class="muted" style="font-size:12px;text-align:center">
+    hb-hub 监控台 · 纯静态页面，可部署到 GitHub Pages · 数据全部来自你自己的服务器
+  </p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===================== 配置项元信息 ===================== */
+const POLICY_FIELDS = [
+  ["heartbeat_interval", "心跳间隔 (秒)",      "设备空闲时多久发一次心跳"],
+  ["busy_interval",      "忙碌心跳间隔 (秒)",  "有指令交互时的快速心跳"],
+  ["busy_hold",          "忙碌等待时间 (秒)",  "触发忙碌后保持快速心跳多久"],
+  ["pong_timeout",       "响应超时 (秒)",      "设备等不到回应即判定断线并重连"],
+  ["miss_limit",         "允许丢失心跳数",     "连续丢几个心跳算离线"],
+  ["offline_grace",      "离线宽限 (秒)",      "在上面基础上额外等待"],
+  ["retransmit_interval","指令重传间隔 (秒)",  "指令下发后未确认的重发间隔"],
+  ["max_retransmit",     "最大重传次数",       "超过则标记指令失败"],
+  ["cmd_ttl",            "指令有效期 (秒)",    "离线设备的指令排队保留时长"],
+  ["reconnect_min",      "重连最小退避 (秒)",  "断线后首次重连等待"],
+  ["reconnect_max",      "重连最大退避 (秒)",  "退避上限"],
+];
+
+let API = "", TOKEN = "", timer = null, curDev = null, lastData = null;
+
+/* ===================== 基础工具 ===================== */
+const $ = id => document.getElementById(id);
+
+function toast(msg, isErr) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(t._t);
+  t._t = setTimeout(() => (t.className = "toast"), 3200);
+}
+
+function fmtAge(sec) {
+  if (sec === null || sec === undefined) return "-";
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + " 秒前";
+  if (sec < 3600) return Math.floor(sec / 60) + " 分钟前";
+  if (sec < 86400) return Math.floor(sec / 3600) + " 小时前";
+  return Math.floor(sec / 86400) + " 天前";
+}
+function fmtDur(sec) {
+  if (!sec && sec !== 0) return "-";
+  sec = Math.round(sec);
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600),
+        m = Math.floor(sec % 3600 / 60);
+  if (d) return d + "天" + h + "小时";
+  if (h) return h + "小时" + m + "分";
+  if (m) return m + "分" + (sec % 60) + "秒";
+  return sec + "秒";
+}
+function fmtTime(ts) {
+  if (!ts) return "-";
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " +
+         p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+async function api(path, opts) {
+  opts = opts || {};
+  if (!API) throw new Error("请先填写 API 地址");
+  const headers = { "Content-Type": "application/json" };
+  if (TOKEN) headers["X-Auth-Token"] = TOKEN;
+  const res = await fetch(API.replace(/\/+$/, "") + path, {
+    method: opts.method || "GET",
+    headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    mode: "cors",
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = {}; }
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+/* ===================== 凭据存取 ===================== */
+function loadCreds() {
+  API = localStorage.getItem("hb_api") || "";
+  TOKEN = localStorage.getItem("hb_token") || "";
+  $("apiBase").value = API;
+  $("token").value = TOKEN;
+  const rs = localStorage.getItem("hb_refresh");
+  if (rs !== null) $("refreshSec").value = rs;
+  // URL 参数可直接指定，方便分享： ?api=http://x:9600
+  const q = new URLSearchParams(location.search);
+  if (q.get("api")) { API = q.get("api"); $("apiBase").value = API; }
+  if (q.get("token")) { TOKEN = q.get("token"); $("token").value = TOKEN; }
+}
+function saveCreds() {
+  API = $("apiBase").value.trim();
+  TOKEN = $("token").value.trim();
+  localStorage.setItem("hb_api", API);
+  localStorage.setItem("hb_token", TOKEN);
+  localStorage.setItem("hb_refresh", $("refreshSec").value);
+  $("mixedWarn").style.display =
+    (location.protocol === "https:" && /^http:\/\//i.test(API)) ? "block" : "none";
+}
+function clearCreds() {
+  localStorage.removeItem("hb_api");
+  localStorage.removeItem("hb_token");
+  $("apiBase").value = ""; $("token").value = "";
+  API = ""; TOKEN = "";
+  toast("已清除本地保存的地址与令牌");
+}
+
+/* ===================== 数据刷新 ===================== */
+async function refresh() {
+  if (!API) return;
+  try {
+    const d = await api("/api/devices");
+    lastData = d;
+    $("connBadge").textContent = "已连接";
+    $("connBadge").style.color = "var(--ok)";
+    $("connBadge").style.background = "var(--ok-soft)";
+    renderDevices(d);
+    try {
+      const s = await api("/api/summary");
+      $("sTotal").textContent = s.total;
+      $("sOnline").textContent = s.online;
+      $("sOffline").textContent = s.offline;
+      $("sPending").textContent = s.pending_commands;
+      $("sUptime").textContent = fmtDur(s.uptime);
+      renderGlobalPolicy(s.policy);
+    } catch (e) { /* 只读令牌也许无权，忽略 */ }
+    if (curDev) loadDetail(curDev, true);
+  } catch (e) {
+    $("connBadge").textContent = "连接失败";
+    $("connBadge").style.color = "var(--danger)";
+    $("connBadge").style.background = "var(--danger-soft)";
+    $("devBody").innerHTML =
+      '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--danger)">' +
+      esc(e.message) + "<br><span class='muted' style='font-size:12px'>" +
+      "检查：地址是否正确 / 服务端是否放行端口 / 是否跨域被拦截（HTTPS 页面不能调 HTTP 接口）</span></td></tr>";
+  }
+}
+
+function renderDevices(d) {
+  const tb = $("devBody");
+  if (!d.devices.length) {
+    tb.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:24px">' +
+                   "暂无设备接入</td></tr>";
+    return;
+  }
+  tb.innerHTML = d.devices.map(v => `
+    <tr onclick="loadDetail('${esc(v.device_id)}')" class="${curDev === v.device_id ? "sel" : ""}">
+      <td><span class="dot ${v.online ? "on" : "off"}"></span></td>
+      <td class="mono">${esc(v.device_id)}${v.name ? '<br><span class="muted" style="font-size:12px">' + esc(v.name) + "</span>" : ""}</td>
+      <td><span class="pill ${v.online ? "on" : "off"}">${v.online ? "在线" : "离线"}</span></td>
+      <td>${fmtAge(v.last_seen_age)}<br><span class="muted" style="font-size:11.5px">${fmtTime(v.last_seen)}</span></td>
+      <td class="mono">${esc(v.last_ip)}</td>
+      <td>${v.hb_count}</td>
+      <td>${v.policy.heartbeat_interval}s${v.proto ? ' <span class="pill gray">' + esc(v.proto) + "</span>" : ""}</td>
+      <td>${v.pending_commands ? '<span class="pill gray">' + v.pending_commands + "</span>" : "-"}</td>
+    </tr>`).join("");
+}
+
+/* ===================== 设备详情 ===================== */
+async function loadDetail(devId, silent) {
+  curDev = devId;
+  $("detail").classList.remove("hide");
+  $("dTitle").textContent = devId;
+  if (!silent) {
+    document.querySelectorAll("#devBody tr").forEach(tr => tr.classList.remove("sel"));
+    $("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  try {
+    const v = await api("/api/devices/" + encodeURIComponent(devId));
+    $("dInfo").innerHTML = [
+      ["状态", `<span class="pill ${v.online ? "on" : "off"}">${v.online ? "在线" : "离线"}</span>`],
+      ["最后心跳", fmtTime(v.last_seen) + "（" + fmtAge(v.last_seen_age) + "）"],
+      ["离线判定阈值", v.offline_after + " 秒未收到心跳即判离线"],
+      ["本次连接时长", fmtDur(v.session_uptime)],
+      ["累计心跳数", v.hb_count],
+      ["来源 IP", '<span class="mono">' + esc(v.last_ip) + "</span>"],
+      ["协议模式", v.proto || "-"],
+      ["首次接入", fmtTime(v.first_seen)],
+      ["最近上线", fmtTime(v.last_online)],
+      ["最近离线", fmtTime(v.last_offline)],
+      ["设备信息", '<span class="mono">' + esc(JSON.stringify(v.meta)) + "</span>"],
+    ].map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join("");
+
+    renderDevPolicy(v);
+    $("hCmds").innerHTML = (v.recent_commands || []).map(c => `
+      <div><b>${esc(c.name)}</b>
+        <span class="pill ${c.status === "done" ? "on" : (["failed","expired","canceled"].includes(c.status) ? "off" : "gray")}">${esc(c.status)}</span>
+        <span class="muted">${fmtTime(c.created_at)}</span>
+        ${c.output ? "<br>" + esc(String(c.output).slice(0, 300)) : ""}</div>`).join("")
+      || '<div class="muted">暂无</div>';
+    $("hEvents").innerHTML = (v.recent_events || []).map(e =>
+      `<div><span class="muted">${fmtTime(e.ts)}</span> <b>${esc(e.kind)}</b> ${esc(e.detail || "")}</div>`
+    ).join("") || '<div class="muted">暂无</div>';
+  } catch (e) {
+    toast("加载详情失败: " + e.message, true);
+  }
+}
+
+function renderDevPolicy(v) {
+  $("polGrid").innerHTML = POLICY_FIELDS.map(([k, label, tip]) => `
+    <div class="field" title="${esc(tip)}">
+      <label>${label}</label>
+      <input class="pol" data-k="${k}" type="number" value="${v.policy[k]}"
+             ${v.policy_override && v.policy_override[k] !== undefined ? 'style="border-color:var(--accent)"' : ""}>
+    </div>`).join("");
+  const ov = Object.keys(v.policy_override || {});
+  $("polHint").textContent = ov.length ? "本设备已单独覆盖: " + ov.join(", ") : "当前完全沿用全局默认";
+}
+
+function renderGlobalPolicy(pol) {
+  if (!pol) return;
+  if ($("gPolGrid").dataset.filled === "1" && document.activeElement &&
+      document.activeElement.classList.contains("gpol")) return; // 编辑中不覆盖
+  $("gPolGrid").innerHTML = POLICY_FIELDS.map(([k, label, tip]) => `
+    <div class="field" title="${esc(tip)}">
+      <label>${label}</label>
+      <input class="gpol" data-k="${k}" type="number" value="${pol[k]}">
+    </div>`).join("");
+  $("gPolGrid").dataset.filled = "1";
+  $("offlineAfter").textContent =
+    pol.heartbeat_interval * pol.miss_limit + pol.offline_grace;
+}
+
+/* ===================== 操作 ===================== */
+function switchTab(name) {
+  ["info", "cmd", "policy", "hist"].forEach(t => {
+    $("tab-" + t).classList.toggle("hide", t !== name);
+    document.querySelector(`.tabs button[data-tab="${t}"]`).classList.toggle("act", t === name);
+  });
+}
+
+function fillCmd(name, args) {
+  $("cmdName").value = name;
+  $("cmdArgs").value = JSON.stringify(args);
+  switchTab("cmd");
+}
+
+async function sendCmd() {
+  if (!curDev) return toast("请先选择设备", true);
+  let args;
+  try {
+    args = JSON.parse($("cmdArgs").value || "{}");
+  } catch (e) {
+    return toast("参数不是合法 JSON", true);
+  }
+  try {
+    const r = await api("/api/devices/" + encodeURIComponent(curDev) + "/commands", {
+      method: "POST",
+      body: { name: $("cmdName").value.trim(), args, ttl: Number($("cmdTtl").value) || 3600 },
+    });
+    toast(r.note || "指令已下发");
+    $("cmdResult").innerHTML =
+      `<div>已提交 <b>${esc($("cmdName").value)}</b> · id=<span class="mono">${esc(r.command_id)}</span> · ` +
+      (r.device_online ? "设备在线，立即下发" : "设备离线，已排队") + " · 等待执行结果...</div>" +
+      $("cmdResult").innerHTML;
+    pollCmd(r.command_id, 0);
+  } catch (e) {
+    toast("下发失败: " + e.message, true);
+  }
+}
+
+async function pollCmd(cid, n) {
+  if (n > 40) return;
+  try {
+    const c = await api("/api/commands/" + cid);
+    if (["done", "failed", "expired", "canceled"].includes(c.status)) {
+      $("cmdResult").innerHTML =
+        `<div><b>${esc(c.name)}</b> <span class="pill ${c.status === "done" ? "on" : "off"}">${esc(c.status)}</span> ` +
+        `<span class="muted">${fmtTime(c.finished_at)}</span><br>${esc(String(c.output || "").slice(0, 1500))}</div>` +
+        $("cmdResult").innerHTML;
+      return;
+    }
+  } catch (e) { /* ignore */ }
+  setTimeout(() => pollCmd(cid, n + 1), 2000);
+}
+
+async function savePolicy(reset) {
+  if (!curDev) return;
+  let body = { reset: !!reset };
+  if (!reset) {
+    body = {};
+    document.querySelectorAll("#polGrid .pol").forEach(i => { body[i.dataset.k] = Number(i.value); });
+  }
+  try {
+    const r = await api("/api/devices/" + encodeURIComponent(curDev) + "/policy",
+                        { method: "PUT", body });
+    if (r.warnings && r.warnings.length) toast("已保存，但：" + r.warnings.join("；"), true);
+    else toast(reset ? "已恢复全局默认并下发" : "参数已保存并下发设备");
+    loadDetail(curDev, true);
+  } catch (e) {
+    toast("保存失败: " + e.message, true);
+  }
+}
+
+async function saveGlobalPolicy() {
+  const body = {};
+  document.querySelectorAll("#gPolGrid .gpol").forEach(i => { body[i.dataset.k] = Number(i.value); });
+  try {
+    const r = await api("/api/policy", { method: "PUT", body });
+    if (r.warnings && r.warnings.length) toast("已保存，但：" + r.warnings.join("；"), true);
+    else toast("全局参数已保存并推送给所有在线设备");
+    $("gPolGrid").dataset.filled = "0";
+    refresh();
+  } catch (e) {
+    toast("保存失败: " + e.message, true);
+  }
+}
+
+function saveAndRefresh() {
+  saveCreds();
+  setupTimer();
+  refresh();
+}
+
+function setupTimer() {
+  if (timer) clearInterval(timer);
+  const s = Number($("refreshSec").value);
+  if (s > 0) timer = setInterval(refresh, s * 1000);
+}
+
+/* ===================== 启动 ===================== */
+loadCreds();
+saveCreds();
+setupTimer();
+if (API) refresh();
+setInterval(() => {
+  $("clock").textContent = "本地时间 " + new Date().toLocaleTimeString("zh-CN");
+}, 1000);
+$("refreshSec").addEventListener("change", () => { saveCreds(); setupTimer(); });
+</script>
+</body>
+</html>

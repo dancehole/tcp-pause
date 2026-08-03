@@ -1,0 +1,32 @@
+{
+  "server_host": "hub.example.com",
+  "server_port": 9500,
+  "device_id": "",
+  "device_token": "与服务端 config.json 的 device_token 保持一致",
+
+  "protocol_mode": "text",
+
+  "use_tls": false,
+  "tls_insecure": false,
+  "tls_ca": "",
+
+  "heartbeat_interval": 60,
+  "busy_interval": 5,
+  "busy_hold": 30,
+  "pong_timeout": 15,
+  "reconnect_min": 3,
+  "reconnect_max": 120,
+  "connect_timeout": 10,
+
+  "state_file": "/var/lib/hb-agent/state.json",
+
+  "allow_shell": false,
+  "allow_privileged": false,
+  "cmd_timeout": 60,
+
+  "log_level": "INFO",
+  "tags": {
+    "site": "shanghai-factory-1",
+    "role": "gateway"
+  }
+}
