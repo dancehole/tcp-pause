@@ -627,11 +627,26 @@ class Hub:
         self.cfg = cfg
         self.store = store
         self.conns = {}            # device_id -> Peer
+        # HTTP 心跳在线表：给无法跑 TCP 客户端的设备（如电视浏览器）用。
+        # device_id -> 最近一次 HTTP 心跳时间戳；判定在线时与 TCP conns 同等对待。
+        # 注意：名字不能与方法 http_pulse() 相同，否则实例属性会覆盖方法。
+        self.http_pulse_at = {}
         self.loop = None
         self._sess = 0
         stored = store.get_setting("policy") or {}
         self.policy = sanitize_policy(stored, sanitize_policy(cfg.get("policy") or {}, DEFAULT_POLICY))
         self.started_at = now()
+
+    # ---------- HTTP 心跳（电视浏览器等无 TCP 客户端的设备） ----------
+    def http_pulse(self, device_id, ip, meta=None):
+        """收到一次 HTTP 心跳：注册/更新设备、心跳计数+1、标记 HTTP 在线。"""
+        did = str(device_id).strip()
+        if not DEVICE_ID_RE.match(did):
+            return False
+        self.store.upsert_device(did, ip, meta or {})
+        self.store.touch_device(did, inc_hb=1)
+        self.http_pulse_at[did] = now()
+        return True
 
     # ---------- 策略 ----------
     def device_policy(self, device_id):
@@ -906,7 +921,11 @@ class Hub:
         last_seen = row.get("last_seen") or 0
         age = now() - last_seen if last_seen else None
         limit = offline_after(pol)
-        online = bool(connected and age is not None and age <= limit)
+        # HTTP 心跳（电视浏览器等无法跑 TCP 客户端的设备）也算在线：
+        # 只要最近一次 HTTP pulse 在阈值内，且 last_seen 也新鲜，即视为在线。
+        pulse_at = self.http_pulse_at.get(did, 0)
+        http_fresh = pulse_at > 0 and (now() - pulse_at) <= limit
+        online = bool((connected or http_fresh) and age is not None and age <= limit)
         peer = self.conns.get(did)
         return {
             "device_id": did,
@@ -1080,6 +1099,26 @@ class ApiHandler(BaseHTTPRequestHandler):
                     "ok": True, "time": int(now()),
                     "uptime": int(now() - hub.started_at),
                     "online": len(hub.conns),
+                })
+
+            # --- /api/hb-pulse: HTTP 心跳（电视浏览器等无 TCP 客户端的设备） ---
+            # 用 device_token 鉴权（与 TCP 协议同一令牌），不走 admin/read 体系。
+            if parts == ["hb-pulse"] and method == "POST":
+                body = self._body()
+                did = str(body.get("device_id") or query.get("device_id", [""])[0] or "").strip()
+                tok = str(body.get("token") or self._token(query) or "")
+                if not DEVICE_ID_RE.match(did):
+                    return self._send(400, {"error": "invalid device_id"})
+                if not secrets.compare_digest(tok, hub.cfg["device_token"]):
+                    return self._send(401, {"error": "auth failed"})
+                ip = self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.address_string()
+                meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
+                meta = dict(meta)
+                meta["via"] = "http"
+                hub.http_pulse(did, ip, meta)
+                return self._send(200, {
+                    "ok": True, "device_id": did, "time": int(now()),
+                    "interval": hub.policy["heartbeat_interval"],
                 })
 
             need_admin = method in ("POST", "PUT", "DELETE")
