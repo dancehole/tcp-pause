@@ -39,7 +39,13 @@ try:
 except ImportError:  # pragma: no cover
     import Queue as queue  # type: ignore
 
-LOG = logging.getLogger("hb-agent")
+# 心跳模式常量
+MODE_COMMAND = "command"    # 指令态：高频，低延迟
+MODE_NORMAL  = "normal"     # 普通态：平衡
+MODE_HEARTBEAT = "heartbeat"  # 心跳态：低频保活，指数退避
+MODE_HEARTBEAT_MAX = 1800   # 心跳态最长间隔（秒）
+MODE_HEARTBEAT_STEP = 15    # 每次退避增加（秒）
+MODE_IDLE_TO_HEARTBEAT = 3  # 连续多少次空闲后切入心跳态
 
 # ----------------------------- 协议常量（与服务端一致） ----------------------- #
 MAGIC = 0xA7
@@ -267,7 +273,6 @@ class Agent(object):
         self.sock = None
         self.mode = cfg.get("protocol_mode", "text")
         self.rbuf = b""
-        self.busy_until = 0.0
         self.awaiting_pong = 0.0
         self.backoff = float(cfg["reconnect_min"])
         self.cmd_q = queue.Queue()      # 待执行指令
@@ -275,6 +280,11 @@ class Agent(object):
         self.worker = None
         self.stats = {"pings": 0, "cmds": 0, "reconnects": 0, "tx": 0, "rx": 0}
         self._load_state()
+        # === 心跳模式状态机 ===
+        self.hb_mode = MODE_NORMAL          # 当前模式
+        self.idle_count = 0                  # 连续空闲心跳数
+        self.hb_interval_eff = 0            # 当前实际生效的心跳间隔（由模式决定）
+        self.cmd_active_until = 0.0         # 指令态保持到什么时候
 
     # ---------- 状态持久化（保存服务端下发的参数，断网重启也生效） ----------
     def _load_state(self):
@@ -471,6 +481,50 @@ class Agent(object):
             self._save_state({k: self.cfg[k] for k in REMOTE_TUNABLE})
         return changed
 
+    # ---------- 心跳模式状态机 ----------
+    def _enter_command(self):
+        """进入指令态（高频心跳）。"""
+        if self.hb_mode != MODE_COMMAND:
+            self.hb_mode = MODE_COMMAND
+            LOG.info("heartbeat mode -> command (高频)")
+        self.idle_count = 0
+        self.cmd_active_until = max(self.cmd_active_until, time.time() + float(self.cfg["busy_hold"]))
+
+    def _enter_normal(self):
+        if self.hb_mode != MODE_NORMAL:
+            self.hb_mode = MODE_NORMAL
+            LOG.info("heartbeat mode -> normal (平衡)")
+        self.idle_count = 0
+
+    def _enter_heartbeat(self):
+        if self.hb_mode != MODE_HEARTBEAT:
+            self.hb_mode = MODE_HEARTBEAT
+            self.idle_count = 0   # 进入心跳态后重新开始计
+            LOG.info("heartbeat mode -> heartbeat (低频保活, 指数退避)")
+
+    def _heartbeat_interval_eff(self):
+        """计算当前模式下实际的心跳间隔。"""
+        base = float(self.cfg["heartbeat_interval"])
+        if self.hb_mode == MODE_COMMAND:
+            return float(self.cfg["busy_interval"])   # 指令态直接用 busy_interval
+        if self.hb_mode == MODE_NORMAL:
+            return base
+        # 心跳态：指数退避
+        step = MODE_HEARTBEAT_STEP * max(1, self.idle_count // 3)  # 每 3 次心跳加一档
+        return min(base + step, MODE_HEARTBEAT_MAX)
+
+    def _tick_idle(self):
+        """一次心跳完没收到指令，调用一下。"""
+        self.idle_count += 1
+        # 指令态到期 → 普通态
+        if self.hb_mode == MODE_COMMAND and time.time() > self.cmd_active_until:
+            self._enter_normal()
+        # 普通态空闲太久 → 心跳态
+        if self.hb_mode == MODE_NORMAL and self.idle_count >= MODE_IDLE_TO_HEARTBEAT * 2:
+            self._enter_heartbeat()
+        # 心跳态继续累积
+        return self._heartbeat_interval_eff()
+
     # ---------- 指令执行 worker ----------
     def _worker_loop(self):
         while not self.stop_flag:
@@ -566,7 +620,7 @@ class Agent(object):
 
         while not self.stop_flag:
             t = time.time()
-            interval = cfg["busy_interval"] if t < self.busy_until else cfg["heartbeat_interval"]
+            interval = self._heartbeat_interval_eff()
             wait = max(0.0, (last_ping + interval) - t)
             if not self.res_q.empty():
                 wait = 0.0          # 有结果待回传，立刻处理
@@ -584,21 +638,26 @@ class Agent(object):
                 except queue.Empty:
                     break
                 self.send(self.enc(T_CMD_RESULT, {"id": cid, "ok": ok, "output": out}))
-                self.busy_until = time.time() + cfg["busy_hold"]
+                self._enter_command()
 
             t = time.time()
             # PONG 超时判死：比干等 TCP 超时快得多，触发后立即重连
             if self.awaiting_pong and (t - self.awaiting_pong) > cfg["pong_timeout"]:
                 raise ConnectionError("PONG timeout (>%ss)" % cfg["pong_timeout"])
 
-            interval = cfg["busy_interval"] if t < self.busy_until else cfg["heartbeat_interval"]
+            # 模式状态机决定当前心跳间隔
+            interval = self._heartbeat_interval_eff()
+            self.hb_interval_eff = interval
             if t - last_ping >= interval:
                 self.send(self.enc(T_PING))
                 self.stats["pings"] += 1
                 last_ping = t
                 if not self.awaiting_pong:
                     self.awaiting_pong = t
-                LOG.debug("ping sent (interval=%ss busy=%s)", interval, t < self.busy_until)
+                # 一次心跳完：idle 计数 +1，可能触发模式切换
+                self._tick_idle()
+                LOG.debug("ping sent (mode=%s interval=%.0fs idle_count=%d)",
+                          self.hb_mode, interval, self.idle_count)
 
         self.send(self.enc(T_BYE))
         return True
@@ -609,15 +668,15 @@ class Agent(object):
             flags = obj.get("flags", 0)
             if flags & PONG_FLAG_CMD_PENDING:
                 LOG.debug("server has pending command, pulling")
+                self._enter_command()
                 self.send(self.enc(T_PULL))
-                self.busy_until = time.time() + self.cfg["busy_hold"]
         elif mtype == T_CMD:
             cid = obj.get("id")
             name = obj.get("name")
             LOG.info("cmd recv id=%s name=%s", cid, name)
             self.send(self.enc(T_CMD_ACK, {"id": cid}))
             self.stats["cmds"] += 1
-            self.busy_until = time.time() + self.cfg["busy_hold"]
+            self._enter_command()        # 收到指令 → 进入指令态（高频心跳）
             self.cmd_q.put((cid, name, obj.get("args") or {}))
         elif mtype == T_CFG:
             self.apply_policy(obj)

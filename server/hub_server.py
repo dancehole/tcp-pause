@@ -68,15 +68,34 @@ BIN_MAX_PAYLOAD = 64 * 1024
 DEFAULT_POLICY = {
     "heartbeat_interval": 60,    # 空闲心跳间隔（秒）
     "busy_interval": 5,          # 忙碌时心跳间隔（秒）
-    "busy_hold": 30,             # 忙碌状态保持时长（秒），即“忙碌等待时间”
+    "busy_hold": 60,             # 忙碌状态保持时长（秒），即“忙碌等待时间”
     "pong_timeout": 15,          # 客户端等待 PONG 的超时（秒）
-    "miss_limit": 3,             # 允许连续丢失的心跳个数
+    "miss_limit": 1,             # 允许连续丢失的心跳个数（1=严格，丢一次即离线）
     "offline_grace": 15,         # 离线判定额外宽限（秒）
     "retransmit_interval": 20,   # 指令未确认时的重传间隔（秒）
     "max_retransmit": 3,         # 指令最大重传次数
     "cmd_ttl": 3600,             # 指令默认有效期（秒）
     "reconnect_min": 3,          # 客户端断线重连最小退避（秒）
     "reconnect_max": 120,        # 客户端断线重连最大退避（秒）
+}
+
+# 三种模式预设（前端一键应用，也作为设备 policy 存储）
+MODE_PRESETS = {
+    "command": {
+        "label": "指令态",
+        "desc": "高频心跳，低延迟远程控制",
+        "heartbeat_interval": 15, "busy_interval": 1, "busy_hold": 60,
+    },
+    "normal": {
+        "label": "普通态",
+        "desc": "平衡模式，适合日常监控",
+        "heartbeat_interval": 60, "busy_interval": 5, "busy_hold": 60,
+    },
+    "heartbeat": {
+        "label": "心跳态",
+        "desc": "低频保活，指数退避到 1800s",
+        "heartbeat_interval": 120, "busy_interval": 15, "busy_hold": 60,
+    },
 }
 
 POLICY_INT_RANGE = {
@@ -872,7 +891,7 @@ class Hub:
             try:
                 tick += 1
                 t = now()
-                # 1) 应用层超时检测
+                # 1) TCP 心跳超时检测
                 for did, peer in list(self.conns.items()):
                     pol = self.device_policy(did)
                     limit = offline_after(pol)
@@ -887,9 +906,28 @@ class Hub:
                             pass
                         self.conns.pop(did, None)
                         self.store.set_offline(did)
-                # 2) 指令过期
+                # 2) HTTP 心跳离线检测（web/手机客户端）
+                for did, pulse_at in list(self.http_pulse_at.items()):
+                    # TCP 在线的设备不用扫
+                    if did in self.conns:
+                        continue
+                    dev = self.store.get_device(did)
+                    if not dev:
+                        self.http_pulse_at.pop(did, None)
+                        continue
+                    pol = self.device_policy(did)
+                    limit = offline_after(pol)
+                    if t - pulse_at > limit:
+                        LOG.info("HTTP heartbeat timeout: %s (%.0fs > %.0fs)",
+                                 did, t - pulse_at, limit)
+                        self.http_pulse_at.pop(did, None)
+                        # DB 里标记离线（如果之前是在线）
+                        if dev.get("online"):
+                            self.store.set_offline(did)
+                            self.store.add_event(did, "timeout", "HTTP heartbeat lost")
+                # 3) 指令过期
                 self.store.expire_commands()
-                # 3) 指令重传
+                # 4) 指令重传
                 pol = self.policy
                 stale = self.store.stale_sent_commands(
                     pol["retransmit_interval"], pol["max_retransmit"]
@@ -901,12 +939,12 @@ class Hub:
                             peer.queue.put_nowait(("cmd", c))
                         except asyncio.QueueFull:
                             pass
-                # 4) 到达最大重传仍未确认 -> 标记失败
+                # 5) 到达最大重传仍未确认 -> 标记失败
                 for c in self.store.list_commands(limit=200, status="sent"):
                     if (c["retries"] >= pol["max_retransmit"] and c["sent_at"]
                             and t - c["sent_at"] > pol["retransmit_interval"] * 2):
                         self.store.fail_command(c["id"], "no ack after %d retries" % c["retries"])
-                # 5) 周期清理
+                # 6) 周期清理
                 if tick % 720 == 0:
                     self.store.purge(self.cfg["command_keep_days"], self.cfg["event_keep"])
             except Exception as e:
@@ -1254,6 +1292,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                         "policy": hub.policy,
                         "offline_after": offline_after(hub.policy),
                         "fields": POLICY_INT_RANGE,
+                        "mode_presets": MODE_PRESETS,
                     })
                 if method == "PUT":
                     body = self._body()

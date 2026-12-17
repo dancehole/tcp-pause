@@ -263,6 +263,12 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
       <p class="muted" style="margin-top:0;font-size:12.5px">
         修改后立即通过长连接下发给设备，设备无需重启。留空表示沿用全局默认值。
       </p>
+      <div style="margin-bottom:10px">
+        <span style="font-size:12.5px;color:#6b7280;margin-right:6px">快速应用模式：</span>
+        <button class="ghost" style="border-color:#2563eb;color:#2563eb" onclick="applyMode('command')">⚡ 指令态 (15s/1s)</button>
+        <button class="ghost" style="border-color:#16a34a;color:#16a34a" onclick="applyMode('normal')">◯ 普通态 (60s/5s)</button>
+        <button class="ghost" style="border-color:#d97706;color:#d97706" onclick="applyMode('heartbeat')">♡ 心跳态 (120s→1800s 退避)</button>
+      </div>
       <div class="policy-grid" id="polGrid"></div>
       <div class="row" style="margin-top:14px">
         <button onclick="savePolicy(false)">保存并下发（仅此设备）</button>
@@ -1050,6 +1056,28 @@ async function saveGlobalPolicy() {
   } catch (e) {
     toast("保存失败: " + e.message, true);
   }
+}
+
+function applyMode(mode) {
+  // 三种模式预设（与服务端 MODE_PRESETS 保持一致）
+  const PRESETS = {
+    command:  { heartbeat_interval: 15, busy_interval: 1, busy_hold: 60 },
+    normal:   { heartbeat_interval: 60, busy_interval: 5, busy_hold: 60 },
+    heartbeat:{ heartbeat_interval: 120, busy_interval: 15, busy_hold: 60 },
+  };
+  const p = PRESETS[mode];
+  if (!p) return;
+  // 填到输入框里
+  document.querySelectorAll("#polGrid .pol").forEach(i => {
+    if (p[i.dataset.k] !== undefined) i.value = p[i.dataset.k];
+  });
+  // 也填到全局参数 Tab
+  document.querySelectorAll("#gPolGrid .gpol").forEach(i => {
+    if (p[i.dataset.k] !== undefined) i.value = p[i.dataset.k];
+  });
+  const label = { command: "指令态 ⚡", normal: "普通态 ◯", heartbeat: "心跳态 ♡" }[mode];
+  toast("已应用 " + label + " 预设参数，点保存后下发");
+  $("polHint").textContent = "已应用 " + label;
 }
 
 function saveAndRefresh() {
