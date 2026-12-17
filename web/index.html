@@ -147,6 +147,7 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
   <!-- 页面主 Tab -->
   <div class="topnav">
     <button class="act" onclick="switchPage('monitor')">📊 监控台</button>
+    <button onclick="switchPage('client')">📱 网页客户端</button>
     <button onclick="switchPage('docs')">📖 项目文档</button>
   </div>
 
@@ -299,6 +300,94 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
   </div>
 
   </div><!-- /page-monitor -->
+
+  <!-- ===================== 网页客户端区域 ===================== -->
+  <div id="page-client" class="hide">
+
+  <div class="panel">
+    <h2>📱 网页客户端 · 浏览器即是设备</h2>
+    <p class="muted" style="margin-top:0;font-size:12.5px">
+      任何浏览器（手机 / 电视 / 旧平板）打开此页面就能接入心跳监控。
+      比安装 Python/Bash 客户端更方便，<b>无需 root / 无需命令行</b>。
+    </p>
+
+    <div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1;min-width:220px">
+        <label>API 地址（服务端 HTTP 接口）</label>
+        <input id="cApi" placeholder="https://hub.你的域名.com">
+      </div>
+      <div class="field" style="flex:1;min-width:200px">
+        <label>设备 ID</label>
+        <input id="cDeviceId" placeholder="dancehole-baidu-TV">
+      </div>
+      <div class="field" style="flex:1;min-width:180px">
+        <label>device_token（与服务端一致）</label>
+        <input id="cToken" type="password" placeholder="device_token">
+      </div>
+      <div class="field" style="width:100px">
+        <label>间隔(秒)</label>
+        <input id="cInterval" type="number" min="5" max="3600" value="60">
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <button id="cStartBtn" onclick="clientStart()">▶ 启动心跳</button>
+      <button id="cStopBtn" class="ghost hide" onclick="clientStop()">■ 停止</button>
+      <button class="ghost" onclick="clientLoadFromMonitor()">从监控台复制配置</button>
+      <button class="ghost" onclick="clientOpenMinimal()">🚀 打开极简模式</button>
+      <span class="muted" id="cStatusText" style="font-size:12.5px;margin-left:auto">未启动</span>
+    </div>
+  </div>
+
+  <!-- 心跳状态卡片 -->
+  <div class="panel hide" id="clientRunning">
+    <h2>💓 心跳运行中</h2>
+    <div class="stats" style="margin-bottom:14px">
+      <div class="stat"><div class="n" id="cTotal">0</div><div class="l">总心跳数</div></div>
+      <div class="stat"><div class="n" style="color:var(--ok)" id="cOk">0</div><div class="l">成功</div></div>
+      <div class="stat"><div class="n" style="color:var(--danger)" id="cFail">0</div><div class="l">失败</div></div>
+      <div class="stat"><div class="n" id="cNext">-</div><div class="l">下次心跳(秒)</div></div>
+      <div class="stat"><div class="n" style="color:var(--accent)" id="cServerInt">-</div><div class="l">服务端建议间隔</div></div>
+    </div>
+    <div class="kv">
+      <dt>当前设备</dt><dd><span class="mono" id="cDeviceShow"></span></dd>
+      <dt>本地配置间隔</dt><dd><span id="cLocalIntShow"></span> 秒</dd>
+      <dt>上次成功</dt><dd><span id="cLastOk">—</span></dd>
+      <dt>上次失败</dt><dd><span id="cLastFail">—</span></dd>
+      <dt>运行时长</dt><dd><span id="cUptime">0</span></dd>
+      <dt>数据保存</dt><dd class="muted">全部保存在本浏览器 localStorage，不会上传到任何地方</dd>
+    </div>
+  </div>
+
+  <!-- 心跳日志 -->
+  <div class="panel hide" id="clientLogPanel">
+    <h2>📋 心跳日志</h2>
+    <div class="log" id="cLog" style="max-height:300px"></div>
+  </div>
+
+  <div class="panel doc">
+    <h3>📝 使用说明</h3>
+    <ol>
+      <li><b>API 地址</b>：服务端的 HTTP 接口地址（9600 端口），HTTPS 推荐</li>
+      <li><b>设备 ID</b>：自定义，字母/数字/连字符均可（如 <code>phone-myhome</code>）</li>
+      <li><b>device_token</b>：与服务端 <code>config.json</code> 中一致，所有设备共用一个</li>
+      <li><b>间隔</b>：心跳频率，默认 60 秒。可在 <code>[5, 3600]</code> 之间调整</li>
+    </ol>
+    <p class="hint info">💡 手机使用技巧：点「🚀 打开极简模式」获得全屏大字在线状态，
+      浏览器「添加到主屏幕」后变成 App。用 URL 参数一键启动：
+      <code>?page=client&amp;api=https://hub.xxx.com&amp;device_id=my-phone&amp;token=xxx</code></p>
+    <p class="hint warn">⚠️ 浏览器标签页在后台时，setInterval 会被节流到约每分钟一次，
+      但服务端离线判定有足够宽限（默认 60s×3+15s=195s），通常不会误判离线。</p>
+    <h3>🆚 三种客户端对比</h3>
+    <table>
+      <tr><th>方式</th><th>适用场景</th><th>带宽</th><th>功耗</th><th>可靠性</th></tr>
+      <tr><td>Python bash 客户端</td><td>7×24 运行的 Linux 设备</td><td>最低 2B/次</td><td>低（常驻进程）</td><td>最高（TCP + systemd 守护）</td></tr>
+      <tr><td><b>网页客户端</b></td><td>临时监控 / 老旧设备 / 不想装软件</td><td>~200B/次（HTTP）</td><td>中（浏览器耗电）</td><td>中（依赖浏览器前台）</td></tr>
+      <tr><td>手机浏览器</td><td>随身查看 / 偶尔监控</td><td>同网页</td><td>高（移动网络）</td><td>最低（手机可能锁屏/杀进程）</td></tr>
+    </table>
+  </div>
+
+  </div><!-- /page-client -->
 
   <!-- ===================== 项目文档区域 ===================== -->
   <div id="page-docs" class="hide">
@@ -648,11 +737,12 @@ O 0</code></pre>
 /* ===================== 页面导航切换 ===================== */
 function switchPage(name) {
   document.getElementById("page-monitor").classList.toggle("hide", name !== "monitor");
+  document.getElementById("page-client").classList.toggle("hide", name !== "client");
   document.getElementById("page-docs").classList.toggle("hide", name !== "docs");
   document.querySelectorAll(".topnav button").forEach(b => {
-    b.classList.toggle("act", b.textContent.includes(name === "monitor" ? "监控台" : "文档"));
+    const label = name === "monitor" ? "监控台" : (name === "client" ? "客户端" : "文档");
+    b.classList.toggle("act", b.textContent.includes(label));
   });
-  // 切到监控台时自动刷新
   if (name === "monitor" && API) refresh();
 }
 
@@ -974,15 +1064,303 @@ function setupTimer() {
   if (s > 0) timer = setInterval(refresh, s * 1000);
 }
 
+/* ===================== 网页客户端（HTTP 心跳） ===================== */
+let clientState = {
+  running: false,
+  timerId: null,
+  countdownId: null,
+  api: "",
+  deviceId: "",
+  token: "",
+  interval: 60,
+  nextAt: 0,
+  startAt: 0,
+  total: 0, ok: 0, fail: 0,
+  lastOk: 0, lastFail: 0,
+  serverInterval: 0,
+};
+
+function clientLoadCreds() {
+  const q = new URLSearchParams(location.search);
+  $("cApi").value = q.get("api") || localStorage.getItem("c_api") || "";
+  $("cDeviceId").value = q.get("device_id") || localStorage.getItem("c_device_id") || "";
+  $("cToken").value = q.get("token") || localStorage.getItem("c_token") || "";
+  const savedInt = localStorage.getItem("c_interval");
+  if (savedInt && !q.get("interval")) $("cInterval").value = savedInt;
+  if (q.get("interval")) $("cInterval").value = q.get("interval");
+}
+function clientSaveCreds() {
+  localStorage.setItem("c_api", $("cApi").value.trim());
+  localStorage.setItem("c_device_id", $("cDeviceId").value.trim());
+  localStorage.setItem("c_token", $("cToken").value.trim());
+  localStorage.setItem("c_interval", $("cInterval").value);
+}
+
+function clientLoadFromMonitor() {
+  if (!API) return toast("监控台未连接，没有可复制的配置", true);
+  $("cApi").value = API;
+  toast("已从监控台复制 API 地址（device_token 需手动填写）");
+}
+
+async function clientStart() {
+  const api = $("cApi").value.trim().replace(/\/+$/, "");
+  const did = $("cDeviceId").value.trim();
+  const tok = $("cToken").value.trim();
+  const interval = Math.max(5, Math.min(3600, Number($("cInterval").value) || 60));
+  if (!api) return toast("请填写 API 地址", true);
+  if (!did) return toast("请填写设备 ID", true);
+  if (!tok) return toast("请填写 device_token", true);
+  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(did))
+    return toast("设备 ID 格式不合法（字母/数字/._:- ，最多 64 字符）", true);
+
+  clientSaveCreds();
+  Object.assign(clientState, {
+    running: true, api, deviceId: did, token: tok, interval,
+    total: 0, ok: 0, fail: 0, lastOk: 0, lastFail: 0, serverInterval: interval,
+    startAt: Date.now(), nextAt: Date.now(),
+  });
+
+  // UI
+  $("cStartBtn").classList.add("hide");
+  $("cStopBtn").classList.remove("hide");
+  $("clientRunning").classList.remove("hide");
+  $("clientLogPanel").classList.remove("hide");
+  $("cDeviceShow").textContent = did;
+  $("cLocalIntShow").textContent = interval;
+  clientUpdateStatus("运行中");
+  clientLog("🚀 启动心跳 → " + api + " (device=" + did + ", interval=" + interval + "s)");
+
+  // 立即发一次，同时启动定时器
+  await clientPulse();
+  clientState.timerId = setInterval(clientPulse, interval * 1000);
+  clientState.countdownId = setInterval(clientCountdown, 1000);
+}
+
+function clientStop() {
+  clientState.running = false;
+  if (clientState.timerId) clearInterval(clientState.timerId);
+  if (clientState.countdownId) clearInterval(clientState.countdownId);
+  clientState.timerId = clientState.countdownId = null;
+
+  $("cStartBtn").classList.remove("hide");
+  $("cStopBtn").classList.add("hide");
+  clientUpdateStatus("已停止");
+  clientLog("⏹ 心跳已停止");
+}
+
+async function clientPulse() {
+  if (!clientState.running) return;
+  const s = clientState;
+  s.total++;
+  s.nextAt = Date.now() + s.interval * 1000;
+  try {
+    const res = await fetch(s.api + "/api/hb-pulse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: s.deviceId,
+        token: s.token,
+        meta: {
+          client: "web",
+          ua: navigator.userAgent.slice(0, 80),
+          online: navigator.onLine ? 1 : 0,
+        },
+      }),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (res.ok && data.ok) {
+      s.ok++;
+      s.lastOk = Date.now();
+      if (data.interval) s.serverInterval = data.interval;
+      $("cServerInt").textContent = s.serverInterval + "s";
+      clientLog("✅ OK (服务端返回间隔 " + (data.interval || "—") + "s)");
+    } else {
+      s.fail++;
+      s.lastFail = Date.now();
+      clientLog("❌ HTTP " + res.status + " " + (data.error || ""));
+    }
+  } catch (e) {
+    s.fail++;
+    s.lastFail = Date.now();
+    clientLog("❌ 网络错误: " + e.message);
+  }
+  clientRefreshUI();
+}
+
+function clientCountdown() {
+  const remain = Math.max(0, Math.ceil((clientState.nextAt - Date.now()) / 1000));
+  $("cNext").textContent = remain;
+  const up = Math.round((Date.now() - clientState.startAt) / 1000);
+  $("cUptime").textContent = fmtDur(up);
+}
+
+function clientRefreshUI() {
+  $("cTotal").textContent = clientState.total;
+  $("cOk").textContent = clientState.ok;
+  $("cFail").textContent = clientState.fail;
+  $("cLastOk").textContent = clientState.lastOk ? fmtTime(clientState.lastOk / 1000) : "—";
+  $("cLastFail").textContent = clientState.lastFail ? fmtTime(clientState.lastFail / 1000) : "—";
+}
+
+function clientUpdateStatus(text) {
+  $("cStatusText").textContent = text;
+}
+
+function clientLog(msg) {
+  const el = $("cLog");
+  const t = new Date().toLocaleTimeString("zh-CN");
+  const div = document.createElement("div");
+  div.textContent = "[" + t + "] " + msg;
+  el.insertBefore(div, el.firstChild);
+  while (el.children.length > 50) el.removeChild(el.lastChild);
+}
+
+/* 极简模式：全屏大字在线状态 */
+function clientOpenMinimal() {
+  const s = clientState;
+  if (!s.running) {
+    toast("请先启动心跳", true);
+    return;
+  }
+  const url = location.href.split("#")[0].split("?")[0] + "#minimal";
+  window.open(url, "_blank", "width=400,height=300");
+}
+
 /* ===================== 启动 ===================== */
 loadCreds();
+clientLoadCreds();
 saveCreds();
 setupTimer();
 if (API) refresh();
+
+// URL 参数 ?page=client 自动切到客户端 Tab
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get("page") === "client") {
+    switchPage("client");
+    // 如果 URL 参数齐全，自动启动
+    if (q.get("api") && q.get("device_id") && q.get("token")) {
+      // 等 UI 渲染好
+      setTimeout(() => {
+        $("cApi").value = q.get("api");
+        $("cDeviceId").value = q.get("device_id");
+        $("cToken").value = q.get("token");
+        if (q.get("interval")) $("cInterval").value = q.get("interval");
+        clientStart();
+      }, 300);
+    }
+  }
+  if (q.get("page") === "docs") switchPage("docs");
+}
+
 setInterval(() => {
   $("clock").textContent = "本地时间 " + new Date().toLocaleTimeString("zh-CN");
 }, 1000);
 $("refreshSec").addEventListener("change", () => { saveCreds(); setupTimer(); });
+
+/* === 极简模式（hash=#minimal 时渲染全屏大字）=== */
+if (location.hash === "#minimal") {
+  document.title = "HB-Web-Client";
+  document.body.innerHTML = "";
+  const style = document.createElement("style");
+  style.textContent = `
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{display:flex;flex-direction:column;align-items:center;justify-content:center;
+      min-height:100vh;background:#f5f7fa;font-family:-apple-system,sans-serif;color:#1f2937;
+      padding:20px;text-align:center}
+    .dot{width:120px;height:120px;border-radius:50%;background:#16a34a;
+      box-shadow:0 0 0 10px rgba(22,163,74,.15), 0 0 0 25px rgba(22,163,74,.08);
+      animation:pulse 2s infinite;margin-bottom:30px}
+    .dot.off{background:#9ca3af;box-shadow:none;animation:none}
+    .dot.err{background:#dc2626;box-shadow:0 0 0 10px rgba(220,38,38,.15);animation:pulseErr 1s infinite}
+    @keyframes pulse{0%,100%{box-shadow:0 0 0 10px rgba(22,163,74,.15),0 0 0 25px rgba(22,163,74,.08)}
+      50%{box-shadow:0 0 0 18px rgba(22,163,74,.12),0 0 0 40px rgba(22,163,74,.05)}}
+    @keyframes pulseErr{0%,100%{opacity:1}50%{opacity:.5}}
+    h1{font-size:22px;margin-bottom:16px;font-weight:600;word-break:break-all}
+    .big{font-size:64px;font-weight:700;color:#111827;margin-bottom:8px}
+    .sub{font-size:16px;color:#6b7280;margin-bottom:4px}
+    .next{font-size:20px;color:#2563eb;font-weight:500;margin-top:24px}
+    .row{display:flex;gap:30px;margin-top:20px}
+    .row div{text-align:center}
+    .row .n{font-size:28px;font-weight:600}
+    .row .l{font-size:12px;color:#6b7280}
+  `;
+  document.head.appendChild(style);
+
+  const s = clientState;
+  // 从 URL 或 localStorage 加载配置并自动启动
+  const q = new URLSearchParams(location.search);
+  const api = q.get("api") || localStorage.getItem("c_api") || "";
+  const did = q.get("device_id") || localStorage.getItem("c_device_id") || "";
+  const tok = q.get("token") || localStorage.getItem("c_token") || "";
+  const interval = Math.max(5, Number(q.get("interval") || localStorage.getItem("c_interval") || 60));
+
+  const dot = document.createElement("div"); dot.className = "dot";
+  const titleEl = document.createElement("h1"); titleEl.textContent = did || "未配置";
+  const countEl = document.createElement("div"); countEl.className = "big"; countEl.textContent = "—";
+  const subEl = document.createElement("div"); subEl.className = "sub"; subEl.textContent = "等待首次心跳...";
+  const nextEl = document.createElement("div"); nextEl.className = "next";
+  nextEl.textContent = "首次心跳即将发出";
+  const row = document.createElement("div"); row.className = "row";
+  row.innerHTML = '<div><div class="n" id="mMisc">0</div><div class="l">成功</div></div>' +
+                  '<div><div class="n" style="color:#dc2626" id="mFail">0</div><div class="l">失败</div></div>' +
+                  '<div><div class="n" id="mUp">0</div><div class="l">运行秒数</div></div>';
+  document.body.appendChild(dot);
+  document.body.appendChild(titleEl);
+  document.body.appendChild(countEl);
+  document.body.appendChild(subEl);
+  document.body.appendChild(row);
+  document.body.appendChild(nextEl);
+
+  if (!api || !did || !tok) {
+    dot.className = "dot off";
+    titleEl.textContent = "⚠️ 缺少配置";
+    subEl.textContent = "请用参数打开：?page=client&api=xxx&device_id=xxx&token=xxx#minimal";
+    nextEl.style.display = "none";
+  } else {
+    Object.assign(s, { running: true, api, deviceId: did, token: tok, interval,
+      total: 0, ok: 0, fail: 0, startAt: Date.now(), nextAt: Date.now() });
+    const doPulse = async () => {
+      if (!s.running) return;
+      s.total++; s.nextAt = Date.now() + s.interval * 1000;
+      try {
+        const res = await fetch(s.api + "/api/hb-pulse", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device_id: s.deviceId, token: s.token,
+            meta: { client: "minimal", ua: navigator.userAgent.slice(0, 60),
+                   online: navigator.onLine ? 1 : 0 } }),
+        });
+        let data = {}; try { data = await res.json(); } catch(e){}
+        if (res.ok && data.ok) {
+          s.ok++; s.lastOk = Date.now();
+          dot.className = "dot";
+          countEl.textContent = s.ok;
+          subEl.textContent = "✅ 在线 · 最近 " + new Date(s.lastOk).toLocaleTimeString("zh-CN");
+          if (data.interval) s.serverInterval = data.interval;
+        } else {
+          s.fail++; s.lastFail = Date.now();
+          dot.className = "dot err";
+          subEl.textContent = "❌ HTTP " + res.status;
+        }
+      } catch(e) {
+        s.fail++;
+        dot.className = "dot err";
+        subEl.textContent = "❌ " + e.message.slice(0, 40);
+      }
+      $("mMisc") && (document.getElementById("mMisc").textContent = s.ok);
+      document.getElementById("mFail").textContent = s.fail;
+    };
+    doPulse();
+    s.timerId = setInterval(doPulse, interval * 1000);
+    s.countdownId = setInterval(() => {
+      const r = Math.max(0, Math.ceil((s.nextAt - Date.now()) / 1000));
+      nextEl.textContent = r + " 秒后下次心跳";
+      document.getElementById("mUp").textContent =
+        Math.round((Date.now() - s.startAt) / 1000);
+    }, 1000);
+  }
+}
 </script>
 </body>
 </html>
